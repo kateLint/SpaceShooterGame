@@ -16,6 +16,12 @@
 			membershipExceptions = (
 				Actions.sks,
 				Assets.xcassets,
+				Core/Background/StarfieldNode.swift,
+				Core/Enemies/EnemyNode.swift,
+				Core/PlayerShip/PlayerShipNode.swift,
+				Core/PlayerShip/WeaponSystem.swift,
+				Core/Systems/CollisionSystem.swift,
+				Core/Systems/PhysicsCategories.swift,
 				GameScene.sks,
 				GameScene.swift,
 			);

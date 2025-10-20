@@ -7,17 +7,18 @@
 
 import UIKit
 import SpriteKit
-import GameplayKit
+// GameplayKit is not used in this simplified setup
 
 class GameViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        let scene = GameScene.newGameScene()
+        // Create the scene programmatically sized to the view
+        let skView = self.view as! SKView
+        let scene = GameScene(size: skView.bounds.size)
 
         // Present the scene
-        let skView = self.view as! SKView
         skView.presentScene(scene)
         
         skView.ignoresSiblingOrder = true
