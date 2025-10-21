@@ -16,7 +16,7 @@ An arcade vertical shoot 'em up built with Swift + SpriteKit. Drag the ship to m
 - Drag: move the ship.
 - Long‑press on the ship: start auto‑fire. Release to stop.
 - Lives: 3 per run. Colliding with an enemy removes 1 life.
-- Game Over: tap “Try Again” to restart the run.
+- Game Over: tap “Play Again” to restart the run.
 
 ## Current Gameplay
 - Parallax starfield background with subtle nebulas.
@@ -24,6 +24,10 @@ An arcade vertical shoot 'em up built with Swift + SpriteKit. Drag the ship to m
 - Enemies (ships/rockets/asteroids) spawn from the top and move downward.
 - Score +1 per enemy destroyed.
 - Level increases with score and slightly speeds up spawn rate.
+- At the start of each new level, an Aid pickup (life supply) drops.
+- Weapon power‑ups: X2/X3/X4 patterns (10s each), Bomb clears enemies.
+- X4 now fires 4 bullets from the ship (two per side).
+- Game over appears as a modal popup with final score and a “Play Again” button.
 
 ## Assets
 Image sets live in `SpaceShooterGame Shared/Assets.xcassets`.
@@ -55,14 +59,21 @@ Add your images:
 - Enemy sizes: `GameScene.spawnRandomEnemy()` scale range.
 - HUD offsets: safe‑area positions in `GameScene.didMove(to:)`.
 - Scoring: `addScore(_:)`.
-- Lives/game over: `playerHit()` and `gameOver()`.
-- Restart: “Try Again” button handled in `touchesBegan` → `restartGame()`.
+- Lives/game over: `playerHit()` and `gameOver()` (popup via `showGameOverPopup()`).
+- Restart: “Play Again” button handled in `touchesBegan` → `restartGame()`.
 
 ## Roadmap Ideas
-- V‑formations, elite zigzag/boomerang, turrets with telegraph.
-- Power‑ups (spread, shield, missiles), combo meter, ultimate beam.
+- More formations and elite behaviors; turret telegraphs.
+- Additional power‑ups (shield, missiles), re‑introduce combo/ultimate if needed.
 - Boss with multi‑phase behavior.
-- Audio + haptics services; persistent best score/settings.
+- Audio + haptics; persistent best score/settings.
+
+## Today’s Changes
+- Implemented a polished game‑over popup (dim background, panel, final score, “Play Again”).
+- Renamed restart UI to “Play Again”.
+- X4 weapon pattern now emits 4 bullets from the ship (two each side).
+- Aid pickup now drops at the start of every new level.
+- Cleaned up legacy/unused code: removed `ComboSystem`, `LevelSystem`, `UltimateSystem`, `DashSystem` and deprecated restart UI.
 
 ## Troubleshooting
 - Red “X” instead of textures: ensure Image Set names match code exactly (no folder prefixes). Use `enemy1`, `enemy2`, `Spaceship`.

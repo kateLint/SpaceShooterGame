@@ -10,8 +10,9 @@ final class EnemyNode: SKNode {
     var moveSpeed: CGFloat
     var scoreValue: Int
     let kind: Kind
+    private var eliteGlow: SKShapeNode?
 
-    init(size: CGSize, color: SKColor, hp: Int, speed: CGFloat, scoreValue: Int, textureName: String? = nil) {
+    init(size: CGSize, color: SKColor, hp: Int, speed: CGFloat, scoreValue: Int, textureName: String? = nil, isElite: Bool = false) {
         #if canImport(UIKit)
         var texture: SKTexture
         if let name = textureName, !name.isEmpty {
@@ -61,9 +62,28 @@ final class EnemyNode: SKNode {
         body.isDynamic = true
         body.affectedByGravity = false
         body.categoryBitMask = PhysicsCategory.enemy
+        // Do not physically collide (push) with anything, including other enemies
         body.collisionBitMask = PhysicsCategory.none
         body.contactTestBitMask = PhysicsCategory.playerBullet | PhysicsCategory.player
+        body.restitution = 0
+        body.friction = 0
+        body.linearDamping = 0
+        body.angularDamping = 0
+        body.allowsRotation = false
         self.physicsBody = body
+
+        // Elite visual accent: glow ring
+        if isElite {
+            let r = max(sprite.size.width, sprite.size.height) * 0.6
+            let ring = SKShapeNode(circleOfRadius: r)
+            ring.fillColor = .clear
+            ring.strokeColor = SKColor(red: 0.7, green: 0.3, blue: 1.0, alpha: 0.8)
+            ring.lineWidth = 3
+            ring.glowWidth = 8
+            ring.zPosition = sprite.zPosition - 1
+            addChild(ring)
+            eliteGlow = ring
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

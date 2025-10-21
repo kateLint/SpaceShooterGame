@@ -6,6 +6,7 @@ final class WeaponSystem {
 
     private var fireRatePerSecond: CGFloat = 6.0 // configurable later
     private let actionKey = "weapon.autofire"
+    private var weaponMode: WeaponMode = .single
 
     init(scene: SKScene, owner: PlayerShipNode) {
         self.scene = scene
@@ -30,9 +31,55 @@ final class WeaponSystem {
             stopAutoFire(); startAutoFire()
         }
     }
+    
+    func setWeaponMode(_ mode: WeaponMode) {
+        weaponMode = mode
+    }
+    
+    func setDualFireguns(_ enabled: Bool) {
+        // Legacy support - converts to new system
+        weaponMode = enabled ? .x2 : .single
+    }
 
     private func fireBullet() {
         guard let scene = scene, let owner = owner else { return }
+        
+        switch weaponMode {
+        case .single:
+            fireSingleBullet(at: CGPoint(x: owner.position.x, y: owner.position.y + owner.sprite.size.height * 0.45))
+            
+        case .x2:
+            let offset: CGFloat = 15
+            fireSingleBullet(at: CGPoint(x: owner.position.x - offset, y: owner.position.y + owner.sprite.size.height * 0.45))
+            fireSingleBullet(at: CGPoint(x: owner.position.x + offset, y: owner.position.y + owner.sprite.size.height * 0.45))
+            
+        case .x3(let angle):
+            let offset: CGFloat = 15
+            let radians = angle * .pi / 180
+            fireSingleBullet(at: CGPoint(x: owner.position.x, y: owner.position.y + owner.sprite.size.height * 0.45))
+            fireSingleBullet(at: CGPoint(x: owner.position.x - offset, y: owner.position.y + owner.sprite.size.height * 0.45), angle: -radians)
+            fireSingleBullet(at: CGPoint(x: owner.position.x + offset, y: owner.position.y + owner.sprite.size.height * 0.45), angle: radians)
+            
+        case .x4(let innerOffset, let outerOffset):
+            let shipWidth: CGFloat = owner.sprite.size.width
+            let halfWidth: CGFloat = shipWidth * 0.5
+            // Ensure all spawn points are within the ship's bounds
+            let maxInside: CGFloat = halfWidth * 0.9
+            // Map provided offsets (in ship-width multiples) to safe in-ship offsets
+            let mappedInner = min(shipWidth * innerOffset, halfWidth * 0.6)
+            let mappedOuter = min(shipWidth * outerOffset, maxInside)
+            let y = owner.position.y + owner.sprite.size.height * 0.45
+            // Left pair (outer near edge, inner closer to center)
+            fireSingleBullet(at: CGPoint(x: owner.position.x - mappedOuter, y: y))
+            fireSingleBullet(at: CGPoint(x: owner.position.x - mappedInner, y: y))
+            // Right pair
+            fireSingleBullet(at: CGPoint(x: owner.position.x + mappedInner, y: y))
+            fireSingleBullet(at: CGPoint(x: owner.position.x + mappedOuter, y: y))
+        }
+    }
+    
+    private func fireSingleBullet(at position: CGPoint, angle: CGFloat = 0) {
+        guard let scene = scene else { return }
         let radius = max(2.0, min(scene.size.width, scene.size.height) * 0.006)
         let bullet = SKShapeNode(circleOfRadius: radius)
         bullet.fillColor = .white
@@ -50,12 +97,14 @@ final class WeaponSystem {
         body.contactTestBitMask = PhysicsCategory.enemy
         bullet.physicsBody = body
 
-        bullet.position = CGPoint(x: owner.position.x, y: owner.position.y + owner.sprite.size.height * 0.45)
+        bullet.position = position
+        bullet.zRotation = angle
         scene.addChild(bullet)
 
         let travel = scene.size.height - bullet.position.y + 24
         let duration = TimeInterval(travel / max(350, scene.size.height * 0.9))
-        bullet.run(.sequence([.moveBy(x: 0, y: travel, duration: duration), .removeFromParent()]))
+        let velocity = CGPoint(x: sin(angle) * travel, y: cos(angle) * travel)
+        bullet.run(.sequence([.moveBy(x: velocity.x, y: velocity.y, duration: duration), .removeFromParent()]))
     }
 }
 
