@@ -21,6 +21,7 @@
 				Core/PlayerShip/PlayerShipNode.swift,
 				Core/PlayerShip/WeaponSystem.swift,
 				Core/Systems/CollisionSystem.swift,
+				Core/Systems/ScoreManager.swift,
 				Core/Systems/PhysicsCategories.swift,
 				Core/Systems/PowerUpManager.swift,
 				GameScene.sks,
