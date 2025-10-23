@@ -39,12 +39,19 @@ class GameScene: SKScene {
     // Game Over Popup UI
     private let gameOverPopup = SKNode()
     private let popupDim = SKSpriteNode(color: SKColor(white: 0, alpha: 0.65), size: .zero)
-    private let popupPanel = SKShapeNode(rectOf: CGSize(width: 300, height: 220), cornerRadius: 16)
+    private let popupPanel = SKShapeNode(rectOf: CGSize(width: 340, height: 300), cornerRadius: 16)
     private let popupTitleLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
     private let popupFinalScoreLabel = SKLabelNode(fontNamed: "AvenirNext-Medium")
     private let popupScoreValueLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
     private let playAgainButton = SKSpriteNode(color: SKColor(white: 1.0, alpha: 0.08), size: CGSize(width: 200, height: 48))
     private let playAgainLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
+
+    // High scores UI
+    private let topScoresTitleLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
+    private var topScoreLabels: [SKLabelNode] = []
+
+    // Confetti overlay
+    private let confettiContainer = SKNode()
 
     // Input
     private var activeTouch: UITouch?
@@ -330,7 +337,7 @@ class GameScene: SKScene {
         popupFinalScoreLabel.fontColor = SKColor(white: 0.85, alpha: 1)
         popupFinalScoreLabel.horizontalAlignmentMode = .center
         popupFinalScoreLabel.verticalAlignmentMode = .center
-        popupFinalScoreLabel.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 + 20)
+        popupFinalScoreLabel.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 + 54)
         popupFinalScoreLabel.zPosition = 1002
 
         // Score value
@@ -339,11 +346,35 @@ class GameScene: SKScene {
         popupScoreValueLabel.fontColor = .yellow
         popupScoreValueLabel.horizontalAlignmentMode = .center
         popupScoreValueLabel.verticalAlignmentMode = .center
-        popupScoreValueLabel.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 - 20)
+        popupScoreValueLabel.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 + 16)
         popupScoreValueLabel.zPosition = 1002
 
+        // Top scores title
+        topScoresTitleLabel.text = "Top Scores"
+        topScoresTitleLabel.fontSize = 18
+        topScoresTitleLabel.fontColor = SKColor(white: 0.9, alpha: 1)
+        topScoresTitleLabel.horizontalAlignmentMode = .center
+        topScoresTitleLabel.verticalAlignmentMode = .center
+        topScoresTitleLabel.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 - 26)
+        topScoresTitleLabel.zPosition = 1002
+
+        // Create 3 labels for top scores
+        if topScoreLabels.isEmpty {
+            for i in 0..<3 {
+                let lbl = SKLabelNode(fontNamed: "AvenirNext-Medium")
+                lbl.fontSize = 16
+                lbl.fontColor = SKColor(white: 0.85, alpha: 1)
+                lbl.horizontalAlignmentMode = .center
+                lbl.verticalAlignmentMode = .center
+                lbl.text = "\(i+1). --"
+                lbl.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 - 56 - CGFloat(i) * 20)
+                lbl.zPosition = 1002
+                topScoreLabels.append(lbl)
+            }
+        }
+
         // Play Again button
-        playAgainButton.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 - 80)
+        playAgainButton.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 - 120)
         playAgainButton.zPosition = 1002
         playAgainButton.name = "playAgainButton"
         if playAgainButton.childNode(withName: "stroke") == nil {
@@ -374,12 +405,91 @@ class GameScene: SKScene {
         gameOverPopup.addChild(popupFinalScoreLabel)
         gameOverPopup.addChild(popupScoreValueLabel)
         gameOverPopup.addChild(playAgainButton)
+        gameOverPopup.addChild(topScoresTitleLabel)
+        for lbl in topScoreLabels { gameOverPopup.addChild(lbl) }
+        // Confetti overlay container above all
+        confettiContainer.zPosition = 1500
+        confettiContainer.isHidden = true
+        gameOverPopup.addChild(confettiContainer)
         gameOverPopup.isHidden = true
     }
 
+    private func updateTopScoresUI(with scores: [Int], rank: Int?) {
+        // Ensure array has 3 entries
+        var padded = scores
+        while padded.count < 3 { padded.append(0) }
+        for (i, lbl) in topScoreLabels.enumerated() {
+            let val = padded[i]
+            lbl.text = "\(i+1). \(val)"
+            // Highlight new score rank
+            if let r = rank, r == i + 1 {
+                lbl.fontColor = .yellow
+                lbl.fontName = "AvenirNext-Heavy"
+                lbl.run(.sequence([.scale(to: 1.2, duration: 0.08), .scale(to: 1.0, duration: 0.12)]))
+            } else {
+                lbl.fontColor = SKColor(white: 0.85, alpha: 1)
+                lbl.fontName = "AvenirNext-Medium"
+            }
+        }
+    }
+
+    private enum CelebrationLevel { case low, medium, high }
+    private func runConfetti(celebrationLevel: CelebrationLevel) {
+        confettiContainer.removeAllChildren()
+        confettiContainer.isHidden = false
+
+        let count: Int
+        let duration: TimeInterval
+        switch celebrationLevel {
+        case .high:
+            count = 250; duration = 3.0
+        case .medium:
+            count = 140; duration = 2.5
+        case .low:
+            count = 80; duration = 2.0
+        }
+
+        // Emit simple confetti rectangles
+        let colors: [SKColor] = [.systemYellow, .systemPink, .systemGreen, .systemBlue, .orange, .cyan, .magenta]
+        let area = CGRect(x: 0, y: size.height * 0.5 + 80, width: size.width, height: 10)
+        for _ in 0..<count {
+            let w = CGFloat.random(in: 4...8)
+            let h = CGFloat.random(in: 8...14)
+            let node = SKShapeNode(rectOf: CGSize(width: w, height: h), cornerRadius: 1.5)
+            node.fillColor = colors.randomElement() ?? .white
+            node.strokeColor = .clear
+            node.alpha = 0.95
+            node.zPosition = 1600
+            let x = CGFloat.random(in: area.minX...area.maxX)
+            let y = CGFloat.random(in: area.minY...area.maxY)
+            node.position = CGPoint(x: x, y: y)
+            confettiContainer.addChild(node)
+
+            // Random tumble and fall
+            let fallDist = size.height * 0.9 + CGFloat.random(in: -30...30)
+            let drift = CGFloat.random(in: -60...60)
+            let fallDur = duration + TimeInterval.random(in: -0.5...0.5)
+            let rotate = SKAction.rotate(byAngle: CGFloat.random(in: -3...3), duration: fallDur)
+            rotate.timingMode = .easeInEaseOut
+            let fall = SKAction.moveBy(x: drift, y: -fallDist, duration: fallDur)
+            fall.timingMode = .easeIn
+            let fade = SKAction.fadeOut(withDuration: 0.3)
+            node.run(.sequence([.group([rotate, fall]), fade, .removeFromParent()]))
+        }
+
+        // Auto hide container after animations end
+        confettiContainer.run(.sequence([.wait(forDuration: duration + 0.4), .run { [weak self] in
+            self?.confettiContainer.isHidden = true
+            self?.confettiContainer.removeAllChildren()
+        }]))
+    }
+
     private func showGameOverPopup() {
-        // Update score value
+        // Update score value and high scores
         popupScoreValueLabel.text = "\(score)"
+        let result = ScoreManager.shared.submit(score: score)
+        updateTopScoresUI(with: result.topScores, rank: result.rank)
+
         gameOverPopup.isHidden = false
         popupDim.isHidden = false
         // subtle pop animation
@@ -388,11 +498,18 @@ class GameScene: SKScene {
             .fadeAlpha(to: 1.0, duration: 0.0),
             .scale(to: 1.0, duration: 0.15)
         ]))
+
+        // Confetti if rank in top 3
+        if let rank = result.rank, rank <= 3 {
+            runConfetti(celebrationLevel: rank == 1 ? .high : .medium)
+        }
     }
 
     private func hideGameOverPopup() {
         gameOverPopup.isHidden = true
         popupDim.isHidden = true
+        confettiContainer.removeAllChildren()
+        confettiContainer.isHidden = true
     }
 
     // legacy restart button removed
