@@ -18,17 +18,18 @@ class GameScene: SKScene {
     private let scoreLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
     private var lives: Int = 3
     private let livesLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
+    private let livesCountLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
+    private let livesContainer = SKNode()
     private var isGameOver: Bool = false
     // Deprecated legacy game over UI (replaced by popup) — removed
     private var level: Int = 1
     private let levelLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
     private var spawnTimer: TimeInterval = 0
-    private var spawnInterval: TimeInterval = 1.5
+    private var spawnInterval: TimeInterval = 1.9
     private let maxEnemiesOnScreen = 8
     private var aidSpawnTimer: TimeInterval = 0
     private let aidSpawnCooldown: TimeInterval = 2.0
-    private var bulletsPowerUpActive: Bool = false
-    private var bulletsPowerUpTimer: TimeInterval = 0
+    // Legacy bullets power-up removed in favor of PowerUpManager weapon modes
     private var currentBackgroundLayer: SKSpriteNode?
     private var coins: Int = 0
     private let coinsLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
@@ -88,17 +89,52 @@ class GameScene: SKScene {
         scoreLabel.fontColor = .white
         scoreLabel.name = "DEBUG_SCORE_LABEL"
         scoreLabel.removeAllChildren()
+        // Background panel for score
+        if childNode(withName: "HUD_SCORE_PANEL") == nil {
+            let panelSize = CGSize(width: 180, height: 28)
+            let panel = SKShapeNode(rectOf: panelSize, cornerRadius: 8)
+            panel.name = "HUD_SCORE_PANEL"
+            panel.fillColor = SKColor(white: 0.0, alpha: 0.35)
+            panel.strokeColor = SKColor(white: 1.0, alpha: 0.15)
+            panel.lineWidth = 1.5
+            panel.zPosition = scoreLabel.zPosition - 1
+            panel.position = CGPoint(x: panelSize.width * 0.5 + 6, y: scoreLabel.position.y - 12)
+            addChild(panel)
+        }
         addChild(scoreLabel)
+
+        // Lives UI: red heart + white count side-by-side
+        livesContainer.position = CGPoint(x: size.width - 12, y: size.height - (topSafe + 20))
+        // Background panel for lives
+        if childNode(withName: "HUD_LIVES_PANEL") == nil {
+            let panelSize = CGSize(width: 140, height: 28)
+            let panel = SKShapeNode(rectOf: panelSize, cornerRadius: 8)
+            panel.name = "HUD_LIVES_PANEL"
+            panel.fillColor = SKColor(white: 0.0, alpha: 0.35)
+            panel.strokeColor = SKColor(white: 1.0, alpha: 0.15)
+            panel.lineWidth = 1.5
+            panel.zPosition = livesLabel.zPosition - 1
+            panel.position = CGPoint(x: size.width - 12 - panelSize.width * 0.5, y: livesContainer.position.y - 12)
+            addChild(panel)
+        }
+        addChild(livesContainer)
 
         livesLabel.fontSize = 22
         livesLabel.horizontalAlignmentMode = .right
         livesLabel.verticalAlignmentMode = .top
-        livesLabel.position = CGPoint(x: size.width - 12, y: size.height - (topSafe + 20))
-        livesLabel.text = "♥︎ x3"
-        livesLabel.fontColor = .white
-        livesLabel.name = "DEBUG_LIVES_LABEL"
-        livesLabel.removeAllChildren()
-        addChild(livesLabel)
+        livesLabel.text = "♥︎"
+        livesLabel.fontColor = .red
+        livesLabel.name = "DEBUG_LIVES_HEART"
+        livesContainer.addChild(livesLabel)
+
+        livesCountLabel.fontSize = 22
+        livesCountLabel.horizontalAlignmentMode = .left
+        livesCountLabel.verticalAlignmentMode = .top
+        livesCountLabel.position = CGPoint(x: 6, y: 0)
+        livesCountLabel.text = "x3"
+        livesCountLabel.fontColor = .white
+        livesCountLabel.name = "DEBUG_LIVES_COUNT"
+        livesContainer.addChild(livesCountLabel)
 
         // Setup Game Over popup (hidden initially)
         setupGameOverPopup(in: view)
@@ -152,11 +188,13 @@ class GameScene: SKScene {
         aidSpawnTimer -= dt
         checkAidSpawnCondition()
         
-        // Update bullets power-up timer
-        if bulletsPowerUpActive {
-            bulletsPowerUpTimer -= dt
-            if bulletsPowerUpTimer <= 0 {
-                deactivateBulletsPowerUp()
+        // Sync player weapon with PowerUpManager state
+        if let _ = player?.weaponSystem {
+            switch powerUpManager.currentMode {
+            case .single: player?.weaponSystem?.setWeaponMode(.single)
+            case .x2: player?.weaponSystem?.setWeaponMode(.x2)
+            case .x3(let ang): player?.weaponSystem?.setWeaponMode(.x3(outerAngle: ang))
+            case .x4(let inner, let outer): player?.weaponSystem?.setWeaponMode(.x4(innerOffset: inner, outerOffset: outer))
             }
         }
         
@@ -568,8 +606,7 @@ extension GameScene {
             // Reset aid spawn timer for new level
             aidSpawnTimer = 0
             
-            // Spawn bullets power-up at every level
-            spawnBulletsPowerUp()
+            // Weapon spawns are handled by PowerUpManager; no legacy bullets drop
             
             // Change background for new level
             changeBackgroundForLevel(newLevel)
@@ -580,8 +617,13 @@ extension GameScene {
     func playerHit() {
         guard lives > 0 else { return }
         lives -= 1
-        livesLabel.text = "♥︎ x\(lives)"
+        livesCountLabel.text = "x\(lives)"
         player?.showDamageFlash()
+        // Apply same animation as coins label for feedback
+        livesContainer.run(.sequence([
+            .scale(to: 1.3, duration: 0.1),
+            .scale(to: 1.0, duration: 0.1)
+        ]))
         if lives <= 0 { gameOver() }
     }
     
@@ -589,10 +631,10 @@ extension GameScene {
     func collectAid() {
         // Restore one life (no maximum limit)
         lives += 1
-        livesLabel.text = "♥︎ x\(lives)"
+        livesCountLabel.text = "x\(lives)"
         
         // Visual feedback
-        livesLabel.run(.sequence([
+        livesContainer.run(.sequence([
             .scale(to: 1.3, duration: 0.1),
             .scale(to: 1.0, duration: 0.1)
         ]))
@@ -616,8 +658,7 @@ extension GameScene {
         // Reset all labels with proper formatting
         scoreLabel.text = "Score: 0"
         scoreLabel.fontColor = .white
-        livesLabel.text = "♥︎ x3"
-        livesLabel.fontColor = .white
+        livesCountLabel.text = "x3"
         levelLabel.text = "Lv 1"
         levelLabel.fontColor = .white
         levelLabel.removeAllChildren()
@@ -646,9 +687,7 @@ extension GameScene {
         // Reset aid spawn timer
         aidSpawnTimer = 0
         
-        // Reset bullets power-up
-        bulletsPowerUpActive = false
-        bulletsPowerUpTimer = 0
+        // Legacy bullets power-up no longer used
         
         // Reset power-up manager
         powerUpManager.reset()
@@ -753,97 +792,7 @@ extension GameScene {
     }
     
     // MARK: - Bullets Power-Up System
-    private func spawnBulletsPowerUp() {
-        // Try to load bullet.png from Munitions folder in assets
-        let bulletsTexture: SKTexture
-        if let image = UIImage(named: "Munitions/bullet") {
-            bulletsTexture = SKTexture(image: image)
-        } else {
-            // Fallback: create a simple bullets texture
-            bulletsTexture = createBulletsTexture()
-        }
-        
-        let bullets = SKSpriteNode(texture: bulletsTexture)
-        bullets.size = CGSize(width: 28, height: 28)
-        bullets.position = CGPoint(x: CGFloat.random(in: 50...(size.width - 50)), y: size.height + 50)
-        bullets.zPosition = 5 // Lower than player to avoid blocking
-        bullets.isUserInteractionEnabled = false
-        bullets.name = "DEBUG_BULLETS"
-        
-        // Physics body
-        let body = SKPhysicsBody(rectangleOf: bullets.size)
-        body.isDynamic = true
-        body.affectedByGravity = false
-        body.categoryBitMask = PhysicsCategory.powerUp
-        body.collisionBitMask = PhysicsCategory.none
-        body.contactTestBitMask = PhysicsCategory.player
-        bullets.physicsBody = body
-        
-        addChild(bullets)
-        
-        // Make it fall down slowly
-        let fallDistance = size.height + 100
-        let fallDuration: TimeInterval = 3.5
-        bullets.run(.sequence([
-            .moveBy(x: 0, y: -fallDistance, duration: fallDuration),
-            .removeFromParent()
-        ]))
-    }
-    
-    private func createBulletsTexture() -> SKTexture {
-        let size = CGSize(width: 28, height: 28)
-        let renderer = UIGraphicsImageRenderer(size: size)
-        let image = renderer.image { ctx in
-            let cg = ctx.cgContext
-            cg.setAllowsAntialiasing(true)
-            cg.setShouldAntialias(true)
-            cg.translateBy(x: size.width * 0.5, y: size.height * 0.5)
-            cg.scaleBy(x: 1, y: -1)
-            
-            // Draw two bullet symbols
-            cg.setFillColor(UIColor.yellow.cgColor)
-            cg.setStrokeColor(UIColor.orange.cgColor)
-            cg.setLineWidth(2)
-            
-            // Left bullet
-            let leftRect = CGRect(x: -8, y: -4, width: 6, height: 8)
-            cg.addRect(leftRect)
-            cg.fillPath()
-            cg.addRect(leftRect)
-            cg.strokePath()
-            
-            // Right bullet
-            let rightRect = CGRect(x: 2, y: -4, width: 6, height: 8)
-            cg.addRect(rightRect)
-            cg.fillPath()
-            cg.addRect(rightRect)
-            cg.strokePath()
-        }
-        return SKTexture(image: image)
-    }
-    
-    func collectBulletsPowerUp() {
-        // Activate dual fireguns for 10 seconds
-        bulletsPowerUpActive = true
-        bulletsPowerUpTimer = 10.0
-        
-        // Enable dual fireguns in weapon system
-        player?.weaponSystem?.setDualFireguns(true)
-        
-        // Visual feedback
-        levelLabel.run(.sequence([
-            .scale(to: 1.3, duration: 0.1),
-            .scale(to: 1.0, duration: 0.1)
-        ]))
-    }
-    
-    private func deactivateBulletsPowerUp() {
-        bulletsPowerUpActive = false
-        bulletsPowerUpTimer = 0
-        
-        // Disable dual fireguns in weapon system
-        player?.weaponSystem?.setDualFireguns(false)
-    }
+    // Legacy bullets power-up API removed
     
     // MARK: - Dynamic Background System
     private func changeBackgroundForLevel(_ level: Int) {

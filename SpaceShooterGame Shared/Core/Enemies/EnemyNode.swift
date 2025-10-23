@@ -41,7 +41,7 @@ final class EnemyNode: SKNode {
         #endif
         self.sprite = SKSpriteNode(texture: texture)
         self.hp = hp
-        self.moveSpeed = speed
+        self.moveSpeed = speed * 0.85
         self.scoreValue = scoreValue
         super.init()
         sprite.zPosition = 6

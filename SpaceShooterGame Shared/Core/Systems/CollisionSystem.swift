@@ -35,8 +35,6 @@ final class CollisionSystem: NSObject, SKPhysicsContactDelegate {
             if let name = powerUp.name {
                 if name == "DEBUG_AID" {
                     scene?.collectAid()
-                } else if name == "DEBUG_BULLETS" {
-                    scene?.collectBulletsPowerUp()
                 } else if name.hasPrefix("DEBUG_POWERUP_") {
                     let powerUpType = name.replacingOccurrences(of: "DEBUG_POWERUP_", with: "")
                     if let type = PowerUpType(rawValue: powerUpType) {
