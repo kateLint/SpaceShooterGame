@@ -20,6 +20,8 @@ class GameScene: SKScene {
     private let livesLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
     private let livesCountLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
     private let livesContainer = SKNode()
+    private let livesIcon = SKSpriteNode()
+    private let hudContainer = SKNode()
     private var isGameOver: Bool = false
     // Deprecated legacy game over UI (replaced by popup) — removed
     private var level: Int = 1
@@ -36,15 +38,29 @@ class GameScene: SKScene {
     private var powerUpManager = PowerUpManager()
     private var maxPowerUpsOnScreen = 3
 
+    // High Scores (Top 3)
+    private let bestScoresKey = "SpaceShooterGame.bestScores.v1"
+    private var bestScores: [Int] = []
+    private let bestScoresTitleLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
+    private var bestRankLabels: [SKLabelNode] = []
+    private var bestValueLabels: [SKLabelNode] = []
+
+    // Confetti
+    private let confettiContainer = SKNode()
+
     // Game Over Popup UI
     private let gameOverPopup = SKNode()
     private let popupDim = SKSpriteNode(color: SKColor(white: 0, alpha: 0.65), size: .zero)
-    private let popupPanel = SKShapeNode(rectOf: CGSize(width: 300, height: 220), cornerRadius: 16)
+    private let popupPanel = SKShapeNode()
+    private let popupGlow = SKShapeNode()
+    private let popupGradient = SKSpriteNode()
     private let popupTitleLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
     private let popupFinalScoreLabel = SKLabelNode(fontNamed: "AvenirNext-Medium")
     private let popupScoreValueLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-    private let playAgainButton = SKSpriteNode(color: SKColor(white: 1.0, alpha: 0.08), size: CGSize(width: 200, height: 48))
+    private let playAgainButton = SKShapeNode()
+    private let playAgainGlow = SKShapeNode()
     private let playAgainLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
+    private let starIcon = SKLabelNode(fontNamed: "AvenirNext-Bold")
 
     // Input
     private var activeTouch: UITouch?
@@ -79,62 +95,52 @@ class GameScene: SKScene {
         ship.configureSystems(in: self)
         player = ship
 
-        // Score label
+        // HUD container (isolates HUD from any scene transforms)
+        hudContainer.zPosition = 1000
+        addChild(hudContainer)
+
+        // Preload best scores
+        bestScores = loadBestScores()
+
+        // Score label (no background panel)
         scoreLabel.fontSize = 24
         scoreLabel.horizontalAlignmentMode = .left
         scoreLabel.verticalAlignmentMode = .top
         let topSafe = view.safeAreaInsets.top
-        scoreLabel.position = CGPoint(x: 12, y: size.height - (topSafe + 20))
+        // Y pinned once; internal HUD elements won’t recompute this
+        let hudTopY = round(size.height - (topSafe + 20))
+        scoreLabel.position = CGPoint(x: 12, y: hudTopY)
         scoreLabel.text = "Score: 0"
         scoreLabel.fontColor = .white
         scoreLabel.name = "DEBUG_SCORE_LABEL"
         scoreLabel.removeAllChildren()
-        // Background panel for score
-        if childNode(withName: "HUD_SCORE_PANEL") == nil {
-            let panelSize = CGSize(width: 180, height: 28)
-            let panel = SKShapeNode(rectOf: panelSize, cornerRadius: 8)
-            panel.name = "HUD_SCORE_PANEL"
-            panel.fillColor = SKColor(white: 0.0, alpha: 0.35)
-            panel.strokeColor = SKColor(white: 1.0, alpha: 0.15)
-            panel.lineWidth = 1.5
-            panel.zPosition = scoreLabel.zPosition - 1
-            panel.position = CGPoint(x: panelSize.width * 0.5 + 6, y: scoreLabel.position.y - 12)
-            addChild(panel)
-        }
-        addChild(scoreLabel)
+        hudContainer.addChild(scoreLabel)
 
-        // Lives UI: red heart + white count side-by-side
-        livesContainer.position = CGPoint(x: size.width - 12, y: size.height - (topSafe + 20))
-        // Background panel for lives
-        if childNode(withName: "HUD_LIVES_PANEL") == nil {
-            let panelSize = CGSize(width: 140, height: 28)
-            let panel = SKShapeNode(rectOf: panelSize, cornerRadius: 8)
-            panel.name = "HUD_LIVES_PANEL"
-            panel.fillColor = SKColor(white: 0.0, alpha: 0.35)
-            panel.strokeColor = SKColor(white: 1.0, alpha: 0.15)
-            panel.lineWidth = 1.5
-            panel.zPosition = livesLabel.zPosition - 1
-            panel.position = CGPoint(x: size.width - 12 - panelSize.width * 0.5, y: livesContainer.position.y - 12)
-            addChild(panel)
-        }
-        addChild(livesContainer)
+        // Lives UI: icon + white count side-by-side (no background panel)
+        hudContainer.addChild(livesContainer)
 
-        livesLabel.fontSize = 22
+        // Lives icon: use red heart character for crisp rendering
+        livesIcon.isHidden = true
+        livesLabel.fontSize = 24
         livesLabel.horizontalAlignmentMode = .right
         livesLabel.verticalAlignmentMode = .top
-        livesLabel.text = "♥︎"
-        livesLabel.fontColor = .red
+        livesLabel.text = "❤️"
+        livesLabel.fontColor = .white // emoji provides its own red color
         livesLabel.name = "DEBUG_LIVES_HEART"
         livesContainer.addChild(livesLabel)
 
-        livesCountLabel.fontSize = 22
-        livesCountLabel.horizontalAlignmentMode = .left
+        livesCountLabel.fontSize = 24
+        livesCountLabel.horizontalAlignmentMode = .right
         livesCountLabel.verticalAlignmentMode = .top
-        livesCountLabel.position = CGPoint(x: 6, y: 0)
         livesCountLabel.text = "x3"
         livesCountLabel.fontColor = .white
         livesCountLabel.name = "DEBUG_LIVES_COUNT"
         livesContainer.addChild(livesCountLabel)
+
+        // Position lives container near top-right once; keep y pinned
+        livesContainer.position = CGPoint(x: size.width - 12, y: hudTopY)
+        // Layout icon + text inside the container
+        layoutLivesUI()
 
         // Setup Game Over popup (hidden initially)
         setupGameOverPopup(in: view)
@@ -219,8 +225,11 @@ class GameScene: SKScene {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         if isGameOver {
             guard let t = touches.first else { return }
-            let p = t.location(in: self)
-            if playAgainButton.contains(p) { playAgainButton.color = SKColor(white: 1.0, alpha: 0.15) }
+            let p = t.location(in: gameOverPopup)
+            if playAgainButton.contains(p) {
+                playAgainButton.fillColor = SKColor(white: 1.0, alpha: 0.15)
+                restartGame()
+            }
             return
         }
         guard let player = player else { return }
@@ -265,17 +274,16 @@ class GameScene: SKScene {
     
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         if isGameOver {
-            guard let t = touches.first else { return }
-            let p = t.location(in: self)
-            if playAgainButton.contains(p) { restartGame() }
-            playAgainButton.color = SKColor(white: 1.0, alpha: 0.08)
+            // The game restart is now handled in touchesBegan.
+            // We just ensure the button returns to its normal state.
+            playAgainButton.fillColor = SKColor(red: 0.1, green: 0.15, blue: 0.2, alpha: 0.9)
             return
         }
         endTouchesIfNeeded(touches)
     }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         if isGameOver {
-            playAgainButton.color = SKColor(white: 1.0, alpha: 0.08)
+            playAgainButton.fillColor = SKColor(white: 1.0, alpha: 0.08)
             return
         }
         endTouchesIfNeeded(touches)
@@ -301,93 +309,198 @@ class GameScene: SKScene {
 
     // MARK: - Game Over Popup
     private func setupGameOverPopup(in view: SKView) {
-        // Dim background covers full screen
+        // Position popup container at center; all children use local coords
+        gameOverPopup.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+
+        // Dim background
         popupDim.size = size
-        popupDim.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+        popupDim.position = .zero
         popupDim.zPosition = 1000
         popupDim.isHidden = true
         popupDim.name = "popupDim"
+        popupDim.color = SKColor(red: 0.05, green: 0.05, blue: 0.15, alpha: 0.85)
 
-        // Panel with rounded corners (centered)
-        popupPanel.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-        popupPanel.fillColor = SKColor(white: 0.12, alpha: 0.95)
-        popupPanel.strokeColor = SKColor(white: 1.0, alpha: 0.15)
+        // Main panel setup
+        let panelWidth = min(size.width * 0.85, 380)
+        let panelHeight: CGFloat = 400
+        let panelRect = CGRect(x: -panelWidth * 0.5, y: -panelHeight * 0.5, width: panelWidth, height: panelHeight)
+        
+        // Outer glow for the main panel
+        popupGlow.path = CGPath(roundedRect: panelRect.insetBy(dx: -8, dy: -8), cornerWidth: 24, cornerHeight: 24, transform: nil)
+        popupGlow.fillColor = .clear
+        popupGlow.strokeColor = SKColor(red: 0.2, green: 0.4, blue: 1.0, alpha: 0.3)
+        popupGlow.lineWidth = 4
+        popupGlow.glowWidth = 12
+        popupGlow.zPosition = 1000.5
+        
+        // Main panel node
+        popupPanel.path = CGPath(roundedRect: panelRect, cornerWidth: 20, cornerHeight: 20, transform: nil)
+        popupPanel.fillColor = SKColor(red: 0.08, green: 0.12, blue: 0.25, alpha: 0.95)
+        popupPanel.strokeColor = SKColor(red: 0.3, green: 0.5, blue: 0.8, alpha: 0.6)
         popupPanel.lineWidth = 2
         popupPanel.zPosition = 1001
 
-        // Title
+        // "Game Over" Title
         popupTitleLabel.text = "Game Over"
-        popupTitleLabel.fontSize = 28
-        popupTitleLabel.fontColor = .white
-        popupTitleLabel.horizontalAlignmentMode = .center
-        popupTitleLabel.verticalAlignmentMode = .top
-        popupTitleLabel.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 + 80)
+        popupTitleLabel.fontSize = 40
+        popupTitleLabel.fontColor = SKColor(red: 1.0, green: 0.85, blue: 0.5, alpha: 1.0)
+        popupTitleLabel.position = CGPoint(x: 0, y: panelHeight * 0.5 - 60)
         popupTitleLabel.zPosition = 1002
+        popupTitleLabel.fontName = "AvenirNext-Heavy"
 
-        // Final score label
+        // "Final Score" Label
         popupFinalScoreLabel.text = "Final Score :"
         popupFinalScoreLabel.fontSize = 18
-        popupFinalScoreLabel.fontColor = SKColor(white: 0.85, alpha: 1)
-        popupFinalScoreLabel.horizontalAlignmentMode = .center
-        popupFinalScoreLabel.verticalAlignmentMode = .center
-        popupFinalScoreLabel.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 + 20)
+        popupFinalScoreLabel.fontColor = SKColor(white: 0.8, alpha: 1)
+        popupFinalScoreLabel.position = CGPoint(x: 0, y: panelHeight * 0.5 - 120)
         popupFinalScoreLabel.zPosition = 1002
+        popupFinalScoreLabel.fontName = "AvenirNext-Medium"
 
-        // Score value
+        // Score Value
         popupScoreValueLabel.text = "0"
-        popupScoreValueLabel.fontSize = 36
-        popupScoreValueLabel.fontColor = .yellow
-        popupScoreValueLabel.horizontalAlignmentMode = .center
-        popupScoreValueLabel.verticalAlignmentMode = .center
-        popupScoreValueLabel.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 - 20)
+        popupScoreValueLabel.fontSize = 34
+        popupScoreValueLabel.fontColor = SKColor(red: 1.0, green: 0.85, blue: 0.5, alpha: 1.0)
+        popupScoreValueLabel.position = CGPoint(x: 0, y: panelHeight * 0.5 - 165)
         popupScoreValueLabel.zPosition = 1002
+        popupScoreValueLabel.fontName = "AvenirNext-Medium"
 
-        // Play Again button
-        playAgainButton.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 - 80)
+        // Best Scores Panel
+        let bestPanelWidth = panelWidth - 80
+        let bestPanelHeight: CGFloat = 90
+        let bestPanel = SKShapeNode(rectOf: CGSize(width: bestPanelWidth, height: bestPanelHeight), cornerRadius: 16)
+        bestPanel.fillColor = SKColor(red: 0.08, green: 0.12, blue: 0.18, alpha: 0.9)
+        bestPanel.strokeColor = SKColor(red: 0.3, green: 0.5, blue: 0.8, alpha: 0.5)
+        bestPanel.lineWidth = 1.5
+        bestPanel.position = CGPoint(x: 0, y: -25)
+        bestPanel.zPosition = 1001.5
+
+//        // Star Icon
+//        starIcon.text = "★"
+//        starIcon.fontSize = 14
+//        starIcon.fontColor = SKColor(red: 1.0, green: 0.8, blue: 0.2, alpha: 1.0)
+//        starIcon.position = CGPoint(x: bestPanel.position.x - bestPanelWidth/2 + 30, y: bestPanel.position.y + bestPanelHeight/2 - 25)
+//        starIcon.zPosition = 1002
+
+        // "Best Scores" Title
+        bestScoresTitleLabel.text = "Best Scores :"
+        bestScoresTitleLabel.fontSize = 16
+        bestScoresTitleLabel.fontColor = .white
+        bestScoresTitleLabel.horizontalAlignmentMode = .left
+        bestScoresTitleLabel.position = CGPoint(x: starIcon.position.x + 15, y: starIcon.position.y)
+        bestScoresTitleLabel.verticalAlignmentMode = .center
+        bestScoresTitleLabel.zPosition = 1002
+        bestScoresTitleLabel.fontName = "AvenirNext-Bold"
+
+        // Top-3 Score Labels
+        bestRankLabels = (0..<3).map { _ in SKLabelNode(fontNamed: "AvenirNext-Heavy") }
+        bestValueLabels = (0..<3).map { _ in SKLabelNode(fontNamed: "AvenirNext-Medium") }
+
+        for i in 0..<3 {
+            let isSecondColumn = (i == 1)
+            let baseX = bestPanel.position.x + (isSecondColumn ? 30 : -bestPanelWidth/2 + 30)
+            let rowY = bestPanel.position.y - (i < 2 ? 5 : 30)
+
+            let rank = bestRankLabels[i]
+            rank.text = "#\(i+1):"
+            rank.fontSize = 14
+            rank.fontColor = .white
+            rank.horizontalAlignmentMode = .left
+            rank.position = CGPoint(x: baseX, y: rowY)
+            rank.zPosition = 1002
+
+            let value = bestValueLabels[i]
+            value.text = "--"
+            value.fontSize = 14
+            value.fontColor = .white
+            value.horizontalAlignmentMode = .left
+            value.position = CGPoint(x: baseX + 28, y: rowY)
+            value.zPosition = 1002
+        }
+
+        // Play Again Button
+        let buttonSize = CGSize(width: panelWidth - 120, height: 52)
+        let buttonRect = CGRect(x: -buttonSize.width * 0.5, y: -buttonSize.height * 0.5, width: buttonSize.width, height: buttonSize.height)
+        
+        playAgainGlow.path = CGPath(roundedRect: buttonRect.insetBy(dx: -5, dy: -5), cornerWidth: 26, cornerHeight: 26, transform: nil)
+        playAgainGlow.strokeColor = SKColor(red: 0.0, green: 0.9, blue: 0.8, alpha: 0.5)
+        playAgainGlow.lineWidth = 4
+        playAgainGlow.glowWidth = 10
+        playAgainGlow.position = CGPoint(x: 0, y: -panelHeight * 0.5 + 50)
+        playAgainGlow.zPosition = 1001.8
+        
+        playAgainButton.path = CGPath(roundedRect: buttonRect, cornerWidth: 26, cornerHeight: 26, transform: nil)
+        playAgainButton.fillColor = SKColor(red: 0.1, green: 0.15, blue: 0.2, alpha: 0.9)
+        playAgainButton.strokeColor = SKColor(red: 0.2, green: 0.8, blue: 0.7, alpha: 0.7)
+        playAgainButton.lineWidth = 1.5
+        playAgainButton.position = playAgainGlow.position
         playAgainButton.zPosition = 1002
         playAgainButton.name = "playAgainButton"
-        if playAgainButton.childNode(withName: "stroke") == nil {
-            let stroke = SKShapeNode(rectOf: playAgainButton.size, cornerRadius: 10)
-            stroke.name = "stroke"
-            stroke.strokeColor = SKColor(white: 1.0, alpha: 0.25)
-            stroke.lineWidth = 2
-            stroke.fillColor = .clear
-            stroke.zPosition = -1
-            playAgainButton.addChild(stroke)
-        }
+        
         playAgainLabel.text = "Play Again"
         playAgainLabel.fontSize = 20
         playAgainLabel.fontColor = .white
-        playAgainLabel.horizontalAlignmentMode = .center
-        playAgainLabel.verticalAlignmentMode = .center
         playAgainLabel.position = .zero
-        playAgainLabel.name = "playAgainLabel"
+        playAgainLabel.fontName = "AvenirNext-Bold"
+        playAgainLabel.verticalAlignmentMode = .center
         if playAgainLabel.parent == nil { playAgainButton.addChild(playAgainLabel) }
 
-        // Assemble
-        if gameOverPopup.parent == nil {
-            addChild(gameOverPopup)
-        }
+        // Assemble Popup
+        if gameOverPopup.parent == nil { addChild(gameOverPopup) }
+        gameOverPopup.removeAllChildren() // Clear previous elements
         gameOverPopup.addChild(popupDim)
+        gameOverPopup.addChild(popupGlow)
         gameOverPopup.addChild(popupPanel)
         gameOverPopup.addChild(popupTitleLabel)
         gameOverPopup.addChild(popupFinalScoreLabel)
         gameOverPopup.addChild(popupScoreValueLabel)
+        gameOverPopup.addChild(bestPanel)
+        gameOverPopup.addChild(starIcon)
+        gameOverPopup.addChild(bestScoresTitleLabel)
+        bestRankLabels.forEach { gameOverPopup.addChild($0) }
+        bestValueLabels.forEach { gameOverPopup.addChild($0) }
+        gameOverPopup.addChild(playAgainGlow)
         gameOverPopup.addChild(playAgainButton)
+        gameOverPopup.addChild(confettiContainer)
         gameOverPopup.isHidden = true
     }
 
     private func showGameOverPopup() {
         // Update score value
         popupScoreValueLabel.text = "\(score)"
+        // Update and persist best scores; determine if a new record was set
+        let previous = bestScores
+        bestScores = updateBestScores(with: score)
+        saveBestScores(bestScores)
+        let beatRecord = bestScores != previous
+
+        // Render best scores (bold ranks, regular values)
+        for i in 0..<3 {
+            let value = i < bestScores.count ? bestScores[i] : 0
+            bestRankLabels[i].text = "#\(i+1):"
+            bestValueLabels[i].text = value > 0 ? "\(value)" : "--"
+        }
+
         gameOverPopup.isHidden = false
         popupDim.isHidden = false
-        // subtle pop animation
-        gameOverPopup.setScale(0.9)
-        gameOverPopup.run(.sequence([
-            .fadeAlpha(to: 1.0, duration: 0.0),
-            .scale(to: 1.0, duration: 0.15)
+        // Enhanced pop animation with glow pulse
+        gameOverPopup.setScale(0.88)
+        gameOverPopup.alpha = 0
+        let fade = SKAction.fadeAlpha(to: 1.0, duration: 0.15)
+        let pop = SKAction.sequence([
+            .scale(to: 1.05, duration: 0.15),
+            .scale(to: 1.0, duration: 0.12)
+        ])
+        let glowPulse = SKAction.repeatForever(.sequence([
+            .fadeAlpha(to: 0.6, duration: 1.5),
+            .fadeAlpha(to: 1.0, duration: 1.5)
         ]))
+        popupGlow.run(glowPulse)
+        gameOverPopup.run(.group([fade, pop]))
+
+        // Confetti if new best score achieved
+        confettiContainer.removeAllChildren()
+        confettiContainer.position = .zero
+        if beatRecord { spawnConfetti(in: confettiContainer, count: 120) }
     }
 
     private func hideGameOverPopup() {
@@ -619,10 +732,11 @@ extension GameScene {
         lives -= 1
         livesCountLabel.text = "x\(lives)"
         player?.showDamageFlash()
-        // Apply same animation as coins label for feedback
+        layoutLivesUI()
+        // Flash without shifting position
         livesContainer.run(.sequence([
-            .scale(to: 1.3, duration: 0.1),
-            .scale(to: 1.0, duration: 0.1)
+            .fadeAlpha(to: 0.75, duration: 0.06),
+            .fadeAlpha(to: 1.0, duration: 0.06)
         ]))
         if lives <= 0 { gameOver() }
     }
@@ -632,11 +746,11 @@ extension GameScene {
         // Restore one life (no maximum limit)
         lives += 1
         livesCountLabel.text = "x\(lives)"
-        
-        // Visual feedback
+        layoutLivesUI()
+        // Flash without shifting position
         livesContainer.run(.sequence([
-            .scale(to: 1.3, duration: 0.1),
-            .scale(to: 1.0, duration: 0.1)
+            .fadeAlpha(to: 0.75, duration: 0.06),
+            .fadeAlpha(to: 1.0, duration: 0.06)
         ]))
     }
 
@@ -694,6 +808,7 @@ extension GameScene {
         
         // Reset background to level 1
         changeBackgroundForLevel(1)
+        layoutLivesUI()
         
         // Remove all enemies, bullets, power-ups, and coins
         enumerateChildNodes(withName: "//*") { node, _ in
@@ -708,13 +823,135 @@ extension GameScene {
             }
         }
     }
+
+    // MARK: - HUD Layout
+    private func layoutLivesUI(withTopSafe topSafe: CGFloat) {
+        // Keep container's Y as-is (pinned), only adjust X when width changes
+        let paddingRight: CGFloat = 12
+        livesContainer.position.x = size.width - paddingRight
+
+        // Layout: [heart][space][label] aligned to the right edge, top-aligned
+        // Place label at container's top (y = 0 for top alignment)
+        livesCountLabel.position = CGPoint(x: 0, y: 0)
+        let spacing: CGFloat = 6
+        let labelWidth = livesCountLabel.frame.width
+        let heartWidth = livesLabel.frame.width
+        livesLabel.position = CGPoint(x: -(labelWidth + spacing), y: 0)
+    }
+
+    private func layoutLivesUI() {
+        #if canImport(UIKit)
+        // Do not change Y here to keep pinning; only update internal layout
+        #else
+        // no-op
+        #endif
+        layoutLivesUI(withTopSafe: 0)
+    }
+
+    // MARK: - Texture Helpers
+    private func createGradientTexture(size: CGSize) -> SKTexture {
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let image = renderer.image { ctx in
+            let cg = ctx.cgContext
+            cg.setAllowsAntialiasing(true)
+            cg.setShouldAntialias(true)
+            
+            // Create gradient from dark blue to lighter blue
+            let colors = [
+                UIColor(red: 0.1, green: 0.2, blue: 0.4, alpha: 0.3).cgColor,
+                UIColor(red: 0.05, green: 0.1, blue: 0.25, alpha: 0.1).cgColor,
+                UIColor(red: 0.02, green: 0.05, blue: 0.15, alpha: 0.05).cgColor
+            ]
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), 
+                                    colors: colors as CFArray, 
+                                    locations: [0, 0.5, 1])!
+            
+            cg.drawLinearGradient(gradient, 
+                                start: CGPoint(x: 0, y: size.height), 
+                                end: CGPoint(x: 0, y: 0), 
+                                options: [])
+        }
+        return SKTexture(image: image)
+    }
+    
+    private func createHeartTexture(size: CGSize) -> SKTexture {
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let image = renderer.image { ctx in
+            let cg = ctx.cgContext
+            cg.setAllowsAntialiasing(true)
+            cg.setShouldAntialias(true)
+
+            // Flip to SpriteKit coordinate space convenience
+            cg.translateBy(x: size.width * 0.5, y: size.height * 0.5)
+            cg.scaleBy(x: 1, y: -1)
+
+            // Heart path
+            let w = size.width
+            let h = size.height
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: 0, y: -h * 0.2))
+            path.addCurve(to: CGPoint(x: 0, y: -h * 0.2),
+                          controlPoint1: CGPoint(x: -w * 0.5, y: -h * 0.65),
+                          controlPoint2: CGPoint(x: -w * 0.9, y: h * 0.15))
+            path.addArc(withCenter: CGPoint(x: -w * 0.25, y: -h * 0.1), radius: min(w, h) * 0.25, startAngle: 0, endAngle: .pi, clockwise: true)
+            path.addArc(withCenter: CGPoint(x: w * 0.25, y: -h * 0.1), radius: min(w, h) * 0.25, startAngle: .pi, endAngle: 0, clockwise: true)
+            path.addCurve(to: CGPoint(x: 0, y: -h * 0.2),
+                          controlPoint1: CGPoint(x: w * 0.9, y: h * 0.15),
+                          controlPoint2: CGPoint(x: w * 0.5, y: -h * 0.65))
+
+            cg.setFillColor(UIColor.red.cgColor)
+            cg.setStrokeColor(UIColor.white.withAlphaComponent(0.7).cgColor)
+            cg.setLineWidth(1.5)
+            cg.addPath(path.cgPath)
+            cg.drawPath(using: .fillStroke)
+        }
+        return SKTexture(image: image)
+    }
+
+    // MARK: - Best Scores Persistence
+    private func loadBestScores() -> [Int] {
+        let arr = UserDefaults.standard.array(forKey: bestScoresKey) as? [Int] ?? []
+        return Array(arr.prefix(3))
+    }
+    private func saveBestScores(_ scores: [Int]) {
+        let top = Array(scores.prefix(3))
+        UserDefaults.standard.set(top, forKey: bestScoresKey)
+    }
+    private func updateBestScores(with newScore: Int) -> [Int] {
+        var list = loadBestScores()
+        list.append(newScore)
+        list.sort(by: >)
+        return Array(list.prefix(3))
+    }
+
+    // MARK: - Confetti
+    private func spawnConfetti(in container: SKNode, count: Int) {
+        let colors: [SKColor] = [.systemRed, .systemBlue, .systemYellow, .systemGreen, .systemPink, .systemOrange]
+        let area = CGSize(width: size.width * 0.8, height: size.height * 0.5)
+        for _ in 0..<count {
+            let s = CGFloat.random(in: 3...6)
+            let node = SKShapeNode(rectOf: CGSize(width: s, height: s))
+            node.fillColor = colors.randomElement() ?? .white
+            node.strokeColor = .clear
+            node.zPosition = 1200
+            node.position = CGPoint(x: CGFloat.random(in: -area.width/2...area.width/2), y: area.height/2)
+            container.addChild(node)
+            let dx = CGFloat.random(in: -120...120)
+            let dy = CGFloat.random(in: (-260)...(-160))
+            let rot = CGFloat.random(in: -2...2)
+            let dur = TimeInterval.random(in: 1.2...1.8)
+            let fade = SKAction.fadeOut(withDuration: dur)
+            let move = SKAction.moveBy(x: dx, y: dy, duration: dur)
+            let spin = SKAction.rotate(byAngle: rot, duration: dur)
+            node.run(.sequence([.group([fade, move, spin]), .removeFromParent()]))
+        }
+    }
     
     // MARK: - Aid System
     private func checkAidSpawnCondition() {
         // Only spawn aid if: 1 life left AND 7 points or less to next level AND cooldown is ready
         guard lives == 1 && aidSpawnTimer <= 0 else { return }
         
-        let currentLevelScore = (level - 1) * 20
         let nextLevelScore = level * 20
         let pointsToNextLevel = nextLevelScore - score
         
